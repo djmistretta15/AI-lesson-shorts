@@ -1,0 +1,541 @@
+{
+  "name": "AI Lesson Shorts - TikTok Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 2
+            }
+          ]
+        }
+      },
+      "id": "cron-trigger",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 0],
+      "notes": "Runs every 2 hours. Adjust as needed."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, theme, age_range, source_type, one_liner FROM lessons WHERE used = false ORDER BY id LIMIT 1",
+        "options": {}
+      },
+      "id": "pick-lesson",
+      "name": "Pick Next Lesson",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [220, 0],
+      "credentials": {
+        "postgres": {
+          "id": "CONFIGURE_ME",
+          "name": "Lessons Database"
+        }
+      },
+      "notes": "Gets the next unused lesson from DB. Replace with Google Sheets node if preferred."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $credentials.apiKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"SYSTEM: You are a master short-film screenwriter. You write 60-second scripts for TikTok that teach moral lessons to kids age {{ $json.age_range }}.\\n\\nStyle blend: 0.4 Pixar warmth, 0.3 Christopher Nolan moral gravity, 0.3 Aesop parable clarity.\\n\\nUSER:\\nTheme: {{ $json.theme }}\\nOne-liner: {{ $json.one_liner }}\\n\\nRequirements:\\n- 60 seconds total.\\n- 3-6 characters max.\\n- Simple language a child can understand.\\n- Clear moral at the end, spoken or implied.\\n- Single location or two max.\\n- No violence beyond playground-level conflict.\\n\\nOutput JSON with:\\n{\\n  \\\"title\\\": \\\"...\\\",\\n  \\\"logline\\\": \\\"...\\\",\\n  \\\"script\\\": \\\"full dialogue + actions\\\",\\n  \\\"moral\\\": \\\"one sentence moral\\\",\\n  \\\"characters\\\": [\\n    {\\n      \\\"name\\\": \\\"...\\\",\\n      \\\"age\\\": 8,\\n      \\\"appearance\\\": \\\"physical description for visual consistency\\\",\\n      \\\"personality\\\": \\\"one line\\\"\\n    }\\n  ],\\n  \\\"scenes\\\": [\\n    {\\n      \\\"id\\\": 1,\\n      \\\"duration_seconds\\\": 8,\\n      \\\"description\\\": \\\"what happens visually\\\",\\n      \\\"dialogue\\\": \\\"any spoken lines\\\",\\n      \\\"camera_direction\\\": \\\"wide/medium/close-up + any movement\\\",\\n      \\\"characters\\\": [\\\"names of characters in scene\\\"]\\n    }\\n  ]\\n}\\n\\nRespond with ONLY the JSON, no markdown code blocks.\"\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"temperature\": 0.8,\n    \"topK\": 40,\n    \"topP\": 0.95,\n    \"maxOutputTokens\": 4096,\n    \"responseMimeType\": \"application/json\"\n  }\n}",
+        "options": {}
+      },
+      "id": "scriptwriter",
+      "name": "Scriptwriter (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 0],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "CONFIGURE_ME",
+          "name": "Gemini API Key"
+        }
+      },
+      "notes": "Calls Gemini to generate script + scenes. Returns structured JSON."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Gemini response and extract the script JSON\nconst geminiResponse = $input.first().json;\nconst textContent = geminiResponse.candidates?.[0]?.content?.parts?.[0]?.text;\n\nlet script;\ntry {\n  script = JSON.parse(textContent);\n} catch (e) {\n  throw new Error('Failed to parse Gemini response as JSON: ' + e.message);\n}\n\n// Pass through lesson metadata + parsed script\nreturn {\n  json: {\n    lessonId: $('Pick Next Lesson').first().json.id,\n    theme: $('Pick Next Lesson').first().json.theme,\n    ageRange: $('Pick Next Lesson').first().json.age_range,\n    ...script\n  }\n};"
+      },
+      "id": "parse-script",
+      "name": "Parse Script Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [660, 0],
+      "notes": "Extracts and validates the JSON from Gemini's response."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.NANO_BANANA_ENDPOINT }}/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"prompt\": \"Character reference sheet for animated short film. {{ $json.characters[0].name }}, age {{ $json.characters[0].age }}. {{ $json.characters[0].appearance }}. {{ $json.characters[0].personality }}. Pixar/DreamWorks style, expressive, child-friendly. Show: front view, 3/4 view, side view.\",\n  \"num_images\": 3,\n  \"style\": \"3d_animation\",\n  \"aspect_ratio\": \"1:1\"\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "character-anchors",
+      "name": "Generate Character Anchors",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [880, 0],
+      "notes": "Calls Nano Banana to generate consistent character reference images."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge character anchor images into the script data\nconst scriptData = $('Parse Script Response').first().json;\nconst anchorResponse = $input.first().json;\n\n// Store anchor image URLs\nscriptData.characterAnchors = anchorResponse.images || [];\n\n// Prepare scenes for batch processing\nconst scenes = scriptData.scenes.map((scene, index) => ({\n  ...scene,\n  lessonId: scriptData.lessonId,\n  title: scriptData.title,\n  characterAnchors: scriptData.characterAnchors,\n  totalScenes: scriptData.scenes.length\n}));\n\nreturn scenes.map(scene => ({ json: scene }));"
+      },
+      "id": "prepare-scenes",
+      "name": "Prepare Scenes for Video Gen",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 0],
+      "notes": "Splits scenes into individual items for the loop."
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "scene-loop",
+      "name": "Loop Over Scenes",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [1320, 0],
+      "notes": "Process one scene at a time to avoid rate limits."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.VIDEO_MODEL_ENDPOINT }}/generate",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"prompt\": \"{{ $json.description }}. Camera: {{ $json.camera_direction }}. Duration: {{ $json.duration_seconds }} seconds. Style: Pixar/DreamWorks animated, warm lighting, child-friendly.\",\n  \"duration\": {{ $json.duration_seconds }},\n  \"aspect_ratio\": \"9:16\",\n  \"reference_images\": {{ JSON.stringify($json.characterAnchors) }},\n  \"style\": \"3d_animation\"\n}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "generate-clip",
+      "name": "Generate Video Clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1540, 0],
+      "notes": "Calls Veo/Pika/Runway to generate each scene's video clip."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Collect clip metadata\nconst scene = $('Loop Over Scenes').first().json;\nconst clipResponse = $input.first().json;\n\nreturn {\n  json: {\n    sceneId: scene.id,\n    clipUrl: clipResponse.video_url || clipResponse.url,\n    duration: scene.duration_seconds,\n    description: scene.description\n  }\n};"
+      },
+      "id": "collect-clip",
+      "name": "Collect Clip Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1760, 0],
+      "notes": "Stores each generated clip's URL and metadata."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Aggregate all clips from the loop\nconst allItems = $input.all();\nconst clips = allItems.map(item => item.json);\n\n// Get the original script data\nconst scriptData = $('Parse Script Response').first().json;\n\nreturn {\n  json: {\n    lessonId: scriptData.lessonId,\n    title: scriptData.title,\n    logline: scriptData.logline,\n    moral: scriptData.moral,\n    script: scriptData.script,\n    clips: clips.sort((a, b) => a.sceneId - b.sceneId)\n  }\n};"
+      },
+      "id": "aggregate-clips",
+      "name": "Aggregate All Clips",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1980, 0],
+      "notes": "Combines all generated clips into a single array."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpQueryAuth",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "key",
+              "value": "={{ $credentials.apiKey }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [\n        {\n          \"text\": \"Convert this script into WebVTT subtitle format. Each subtitle should be 3-6 words max for easy reading. Include precise timestamps.\\n\\nScript:\\n{{ $json.script }}\\n\\nTotal video duration: approximately 60 seconds.\\n\\nOutput ONLY the WebVTT content, starting with WEBVTT header.\"\n        }\n      ]\n    }\n  ],\n  \"generationConfig\": {\n    \"temperature\": 0.3,\n    \"maxOutputTokens\": 2048\n  }\n}",
+        "options": {}
+      },
+      "id": "generate-subtitles",
+      "name": "Generate Subtitles (Gemini)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2200, -100],
+      "credentials": {
+        "httpQueryAuth": {
+          "id": "CONFIGURE_ME",
+          "name": "Gemini API Key"
+        }
+      },
+      "notes": "Generates WebVTT subtitles from the script."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.TTS_ENDPOINT }}/synthesize",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": \"{{ $json.script }}\",\n  \"voice\": \"child_narrator\",\n  \"speed\": 1.0,\n  \"format\": \"mp3\"\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "generate-audio",
+      "name": "Generate Narration Audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2200, 100],
+      "notes": "Calls TTS API (ElevenLabs/Gemini Audio) to generate narration."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Merge clips, subtitles, and audio\nconst aggregatedData = $('Aggregate All Clips').first().json;\nconst subtitleResponse = $('Generate Subtitles (Gemini)').first().json;\nconst audioResponse = $('Generate Narration Audio').first().json;\n\n// Extract subtitle text from Gemini response\nconst subtitleText = subtitleResponse.candidates?.[0]?.content?.parts?.[0]?.text || '';\n\nreturn {\n  json: {\n    lessonId: aggregatedData.lessonId,\n    title: aggregatedData.title,\n    moral: aggregatedData.moral,\n    clips: aggregatedData.clips,\n    subtitles: subtitleText,\n    audioUrl: audioResponse.audio_url || audioResponse.url\n  }\n};"
+      },
+      "id": "merge-assets",
+      "name": "Merge All Assets",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2420, 0],
+      "notes": "Combines clips, subtitles, and audio into one payload."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.ASSEMBLY_SERVICE_URL }}/assemble",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"clips\": {{ JSON.stringify($json.clips) }},\n  \"audioUrl\": \"{{ $json.audioUrl }}\",\n  \"subtitles\": {{ JSON.stringify($json.subtitles) }},\n  \"title\": \"{{ $json.title }}\",\n  \"moral\": \"{{ $json.moral }}\",\n  \"outputFormat\": {\n    \"width\": 1080,\n    \"height\": 1920,\n    \"fps\": 30\n  }\n}",
+        "options": {
+          "timeout": 600000
+        }
+      },
+      "id": "assemble-video",
+      "name": "Assemble Final Video",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2640, 0],
+      "notes": "Calls assembly service to stitch clips + audio + subtitles with ffmpeg."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate random posting time (0-120 minutes from now)\nconst now = new Date();\nconst offsetMinutes = Math.floor(Math.random() * 120);\nnow.setMinutes(now.getMinutes() + offsetMinutes);\n\nconst assemblyResponse = $input.first().json;\nconst mergedData = $('Merge All Assets').first().json;\n\nreturn {\n  json: {\n    lessonId: mergedData.lessonId,\n    title: mergedData.title,\n    moral: mergedData.moral,\n    finalVideoUrl: assemblyResponse.videoUrl || assemblyResponse.video_url,\n    scheduledPostTime: now.toISOString(),\n    offsetMinutes: offsetMinutes\n  }\n};"
+      },
+      "id": "schedule-time",
+      "name": "Calculate Random Post Time",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2860, 0],
+      "notes": "Adds random 0-2 hour offset for natural posting cadence."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://open.tiktokapis.com/v2/post/publish/video/init/",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer {{ $env.TIKTOK_ACCESS_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"post_info\": {\n    \"title\": \"{{ $json.title }}\",\n    \"description\": \"{{ $json.moral }} #morallessons #kids #fyp #wisdom #storytime\",\n    \"disable_duet\": false,\n    \"disable_comment\": false,\n    \"disable_stitch\": false,\n    \"privacy_level\": \"PUBLIC_TO_EVERYONE\"\n  },\n  \"source_info\": {\n    \"source\": \"PULL_FROM_URL\",\n    \"video_url\": \"{{ $json.finalVideoUrl }}\"\n  }\n}",
+        "options": {}
+      },
+      "id": "upload-tiktok",
+      "name": "Upload to TikTok",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3080, 0],
+      "notes": "Uploads video to TikTok via Content Posting API."
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "=UPDATE lessons SET used = true, posted_at = NOW(), tiktok_post_id = '{{ $json.data.publish_id }}' WHERE id = {{ $('Calculate Random Post Time').first().json.lessonId }}",
+        "options": {}
+      },
+      "id": "mark-used",
+      "name": "Mark Lesson as Used",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [3300, 0],
+      "credentials": {
+        "postgres": {
+          "id": "CONFIGURE_ME",
+          "name": "Lessons Database"
+        }
+      },
+      "notes": "Updates the lesson record to prevent re-use."
+    },
+    {
+      "parameters": {
+        "jsCode": "// Final summary\nconst scheduleData = $('Calculate Random Post Time').first().json;\nconst tiktokResponse = $('Upload to TikTok').first().json;\n\nreturn {\n  json: {\n    status: 'success',\n    lessonId: scheduleData.lessonId,\n    title: scheduleData.title,\n    moral: scheduleData.moral,\n    videoUrl: scheduleData.finalVideoUrl,\n    tiktokPublishId: tiktokResponse.data?.publish_id,\n    scheduledTime: scheduleData.scheduledPostTime,\n    completedAt: new Date().toISOString()\n  }\n};"
+      },
+      "id": "final-summary",
+      "name": "Pipeline Complete",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [3520, 0],
+      "notes": "Logs final summary of the completed pipeline run."
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Pick Next Lesson",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick Next Lesson": {
+      "main": [
+        [
+          {
+            "node": "Scriptwriter (Gemini)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scriptwriter (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "Parse Script Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Script Response": {
+      "main": [
+        [
+          {
+            "node": "Generate Character Anchors",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Character Anchors": {
+      "main": [
+        [
+          {
+            "node": "Prepare Scenes for Video Gen",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Scenes for Video Gen": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Scenes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Scenes": {
+      "main": [
+        [
+          {
+            "node": "Generate Video Clip",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Aggregate All Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Video Clip": {
+      "main": [
+        [
+          {
+            "node": "Collect Clip Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect Clip Metadata": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Scenes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Aggregate All Clips": {
+      "main": [
+        [
+          {
+            "node": "Generate Subtitles (Gemini)",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate Narration Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Subtitles (Gemini)": {
+      "main": [
+        [
+          {
+            "node": "Merge All Assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Narration Audio": {
+      "main": [
+        [
+          {
+            "node": "Merge All Assets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge All Assets": {
+      "main": [
+        [
+          {
+            "node": "Assemble Final Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble Final Video": {
+      "main": [
+        [
+          {
+            "node": "Calculate Random Post Time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Random Post Time": {
+      "main": [
+        [
+          {
+            "node": "Upload to TikTok",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to TikTok": {
+      "main": [
+        [
+          {
+            "node": "Mark Lesson as Used",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Lesson as Used": {
+      "main": [
+        [
+          {
+            "node": "Pipeline Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "tags": [
+    {
+      "name": "AI",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2024-01-01T00:00:00.000Z"
+    },
+    {
+      "name": "TikTok",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2024-01-01T00:00:00.000Z"
+    },
+    {
+      "name": "Video",
+      "createdAt": "2024-01-01T00:00:00.000Z",
+      "updatedAt": "2024-01-01T00:00:00.000Z"
+    }
+  ],
+  "pinData": {},
+  "versionId": "1"
+}
