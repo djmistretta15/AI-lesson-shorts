@@ -1,0 +1,22 @@
+id,theme,one_liner,source_type,category,age_range,source_reference,keywords,difficulty,used
+1,Golden Rule,"A child learns to treat others as they would want to be treated after experiencing both kindness and unkindness.",bible,kindness,8-12,Matthew 7:12,"empathy,kindness,reciprocity",easy,FALSE
+2,The Good Samaritan,"A new kid at school is ignored by the popular kids but helped by an unlikely classmate.",bible,compassion,8-12,Luke 10:25-37,"helping,strangers,compassion",medium,FALSE
+3,Forgiveness,"A child struggles to forgive their friend who broke a promise, learning that holding onto anger hurts themselves most.",bible,forgiveness,10-14,Matthew 18:21-22,"forgiveness,anger,friendship",hard,FALSE
+4,The Prodigal Son,"A kid who ran away to prove they could do things alone learns that family always welcomes you back.",bible,family,8-12,Luke 15:11-32,"family,forgiveness,pride",medium,FALSE
+5,What You Can Control,"A young athlete learns to focus on their effort rather than winning after losing an important game.",stoic,resilience,10-14,"Epictetus, Enchiridion","control,effort,acceptance",medium,FALSE
+6,The View From Above,"A child worrying about a small embarrassment gains perspective by imagining how small their problem looks from space.",stoic,perspective,8-12,"Marcus Aurelius, Meditations","perspective,worry,cosmos",easy,FALSE
+7,Amor Fati,"A kid whose family has to move learns to embrace the change as an adventure rather than a loss.",stoic,acceptance,8-12,Nietzsche/Stoics,"change,acceptance,growth",medium,FALSE
+8,Bystander Effect,"A girl being bullied while others watch and do nothing, until one person breaks the silence.",psychology,courage,8-12,"Darley & Latané, 1968","bystander,courage,speaking up",medium,FALSE
+9,Growth Mindset,"A child who says 'I can't do math' learns the power of adding the word 'yet'.",psychology,learning,8-12,Carol Dweck,"growth,learning,effort",easy,FALSE
+10,Delayed Gratification,"A kid chooses to save their allowance for something big instead of spending it immediately on candy.",psychology,patience,5-7,Marshmallow Test,"patience,saving,goals",easy,FALSE
+11,Confirmation Bias,"A child who thinks no one likes them learns to notice the kindness they were overlooking.",psychology,perception,10-14,Cognitive Psychology,"perception,bias,friendship",hard,FALSE
+12,The Tortoise and the Hare,"A slow but steady kid surprises everyone by finishing a school project better than the 'smart' kids who rushed.",fable,perseverance,5-7,Aesop,"slow,steady,patience",easy,FALSE
+13,The Boy Who Cried Wolf,"A kid who exaggerates for attention finds that no one believes them when something real happens.",fable,honesty,5-7,Aesop,"honesty,trust,consequences",easy,FALSE
+14,The Lion and the Mouse,"A popular kid who helps a younger student is later helped by that same student when they need it most.",fable,kindness,5-7,Aesop,"kindness,helping,unexpected",easy,FALSE
+15,The Ant and the Grasshopper,"A kid who plays all summer struggles when school starts, while their prepared friend offers to help.",fable,preparation,8-12,Aesop,"preparation,work,helping",easy,FALSE
+16,Digital Kindness,"A child learns that words online hurt just as much as words spoken face to face.",modern,kindness,8-12,,"cyberbullying,online,empathy",medium,FALSE
+17,FOMO and Contentment,"A kid obsessed with what others have learns to appreciate what they already enjoy.",modern,gratitude,10-14,,"comparison,social media,gratitude",medium,FALSE
+18,Saying No to Peer Pressure,"A child finds the courage to say no when friends pressure them to do something wrong.",modern,courage,10-14,,"peer pressure,courage,integrity",hard,FALSE
+19,Including Others,"A kid notices a classmate always eating alone and decides to invite them to join.",modern,inclusion,5-7,,"inclusion,friendship,kindness",easy,FALSE
+20,Small Actions Matter,"A child who picks up one piece of trash inspires others to do the same, cleaning up the whole park.",environmental,responsibility,5-7,,"environment,action,ripple effect",easy,FALSE
+21,Sharing Resources,"Kids learn to share limited art supplies fairly during a class project.",social,fairness,5-7,,"sharing,fairness,cooperation",easy,FALSE
